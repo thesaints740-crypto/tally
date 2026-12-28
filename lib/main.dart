@@ -552,13 +552,8 @@ class _ShellState extends State<Shell> {
         onTap: () => setState(() => _tab = i),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           PixelIcon(icon, px: 3, color: c),
-          const SizedBox(height: 6),
-          Text(label.toUpperCase(),
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                  letterSpacing: 1.4,
-                  color: c)),
+          const SizedBox(height: 7),
+          PixelText(label, px: 1.4, color: c, align: CrossAxisAlignment.center),
         ]),
       ),
     );
@@ -575,10 +570,9 @@ class _ShellState extends State<Shell> {
         body: SafeArea(
           child: Column(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
               child: Row(children: [
-                Text(Config.appName.toUpperCase(),
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400, letterSpacing: 4)),
+                PixelText(Config.appName, px: 3.2, color: l.ink),
                 const SizedBox(width: 8),
                 Container(
                   width: 6,
@@ -706,9 +700,9 @@ class _TodayTabState extends State<TodayTab> {
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
         child: Row(children: [
           Expanded(
-            child: Text(Words.dateTitle(_selected).toUpperCase(),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, letterSpacing: 1.4, color: l.soft)),
+            child: PixelText(Words.dateTitle(_selected), px: 1.8, color: l.soft),
           ),
+          const SizedBox(width: 12),
           PixelText('$doneCount/${shown.length}', px: 3.2, color: doneCount == shown.length && shown.isNotEmpty ? l.signal : l.ink),
         ]),
       ),
@@ -801,12 +795,10 @@ class CalendarPanel extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Text('${d.day}',
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        fontWeight: sel || isToday ? FontWeight.w600 : FontWeight.w400,
-                        color: future ? fade(l.ink, 0.28) : l.ink)),
+                PixelText('${d.day}',
+                    px: 1.7,
+                    align: CrossAxisAlignment.center,
+                    color: future ? fade(l.ink, 0.28) : l.ink),
                 if (isToday && !sel)
                   Positioned(
                     bottom: 3,
@@ -847,12 +839,8 @@ class CalendarPanel extends StatelessWidget {
           GlassButton(icon: Px.left, size: 32, onTap: () => onShift(-1)),
           Expanded(
             child: Center(
-              child: Text('${Words.monthsLong[month.month - 1].toUpperCase()} ${month.year}',
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 1.8,
-                      fontFeatures: [FontFeature.tabularFigures()])),
+              child: PixelText('${Words.monthsLong[month.month - 1]} ${month.year}',
+                  px: 1.9, color: l.ink, align: CrossAxisAlignment.center),
             ),
           ),
           GlassButton(icon: Px.right, size: 32, onTap: () => onShift(1)),
@@ -860,7 +848,7 @@ class CalendarPanel extends StatelessWidget {
         const SizedBox(height: 10),
         Row(children: [
           for (final s in Words.daysLetter)
-            Expanded(child: Center(child: Text(s, style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)))),
+            Expanded(child: Center(child: PixelText(s, px: 1.4, color: l.soft, align: CrossAxisAlignment.center))),
         ]),
         const SizedBox(height: 3),
         AnimatedSize(
@@ -938,8 +926,7 @@ class HabitCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(scheduleLabel(habit).toUpperCase(),
-                      style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: l.soft)),
+                  child: PixelText(scheduleLabel(habit), px: 1.5, color: l.soft),
                 ),
                 PixelIcon(Px.flame, px: 2.8, color: streak.current > 0 ? l.signal : fade(l.ink, 0.22)),
                 const SizedBox(width: 7),
@@ -948,10 +935,13 @@ class HabitCard extends StatelessWidget {
               const SizedBox(height: 16),
               GestureDetector(
                 onTap: onEdit,
-                child: Text(habit.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 32, height: 1.12, fontWeight: FontWeight.w300, letterSpacing: -0.3)),
+                child: SizedBox(
+                  height: 36,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: PixelText(habit.name, px: 4.2, color: l.ink),
+                  ),
+                ),
               ),
               const SizedBox(height: 20),
               SizedBox(height: 112, child: Center(child: control)),
@@ -959,18 +949,12 @@ class HabitCard extends StatelessWidget {
               PixelBar(value: frac, color: l.accent, blocks: 18, height: 10),
               const SizedBox(height: 12),
               Row(children: [
-                Text(Words.best(streak.best, streak.weekly).toUpperCase(),
-                    style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
+                PixelText(Words.best(streak.best, streak.weekly), px: 1.5, color: l.soft),
                 const Spacer(),
                 GestureDetector(
                   onTap: onEdit,
                   behavior: HitTestBehavior.opaque,
-                  child: Text(Words.edit.toUpperCase(),
-                      style: TextStyle(
-                          fontSize: 11,
-                          letterSpacing: 1.2,
-                          color: l.soft,
-                          decoration: TextDecoration.underline)),
+                  child: PixelText(Words.edit, px: 1.5, color: l.soft),
                 ),
               ]),
             ]),
@@ -995,8 +979,7 @@ class AddCard extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             PixelIcon(Px.plus, px: 7, color: l.soft),
             const SizedBox(height: 16),
-            Text(Words.newHabit.toUpperCase(),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, letterSpacing: 1.8, color: l.soft)),
+            PixelText(Words.newHabit, px: 2.0, color: l.soft, align: CrossAxisAlignment.center),
           ]),
         ),
       ),
@@ -1097,6 +1080,11 @@ class HistoryTab extends StatelessWidget {
       if ((byDay[i] ?? 0) > (byDay[strongest] ?? 0)) strongest = i;
     }
 
+    var peakWeek = 0;
+    for (int i = 1; i < weekly.length; i++) {
+      if ((weekly[i] ?? 0) > (weekly[peakWeek] ?? 0)) peakWeek = i;
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       children: [
@@ -1108,20 +1096,21 @@ class HistoryTab extends StatelessWidget {
                 PixelText('${(overall * 100).round()}%', px: 7.5, color: l.ink),
                 const SizedBox(width: 20),
                 Expanded(
-                    child: Text(Words.summaryLabel.toUpperCase(),
-                        style: TextStyle(fontSize: 11, height: 1.4, letterSpacing: 1.3, color: l.soft))),
+                  child: PixelText(Words.summaryLabel, px: 1.5, color: l.soft, lineGap: 5),
+                ),
               ]),
-              const SizedBox(height: 14),
-              Text(Words.stats(completed, bestNow), style: TextStyle(fontSize: 13, color: l.soft)),
+              const SizedBox(height: 16),
+              PixelText(Words.stats(completed, bestNow), px: 1.5, color: l.soft),
             ]),
           ),
         ),
         const SizedBox(height: 14),
         RepaintBoundary(
-          child: ChartPanel(
+          child: TrendPanel(
             title: Words.weeklyTitle,
             values: weekly,
             labels: [for (final ws in weekStarts) '${ws.day}\n${Words.months[ws.month - 1]}'],
+            highlight: peakWeek,
           ),
         ),
         const SizedBox(height: 14),
@@ -1136,8 +1125,7 @@ class HistoryTab extends StatelessWidget {
         const SizedBox(height: 16),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Text(Words.habitsTitle.toUpperCase(),
-              style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
+          child: PixelText(Words.habitsTitle, px: 1.6, color: l.soft),
         ),
         for (final h in habits) ...[
           RepaintBoundary(child: _habitRow(l, h)),
@@ -1165,21 +1153,157 @@ class HistoryTab extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text(h.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w300))),
-          PixelText('${(rate * 100).round()}%', px: 3, color: l.ink),
+          Expanded(child: PixelText(h.name, px: 2.3, color: l.ink)),
+          const SizedBox(width: 10),
+          PixelText('${(rate * 100).round()}%', px: 2.8, color: l.ink),
         ]),
         const SizedBox(height: 12),
         PixelBar(value: rate, color: l.accent, blocks: 24, height: 8),
         const SizedBox(height: 10),
         Row(children: [
-          Text(Words.current(streak.current, streak.weekly).toUpperCase(),
-              style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
+          PixelText(Words.current(streak.current, streak.weekly), px: 1.4, color: l.soft),
           const Spacer(),
-          Text(Words.best(streak.best, streak.weekly).toUpperCase(),
-              style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
+          PixelText(Words.best(streak.best, streak.weekly), px: 1.4, color: l.soft),
         ]),
       ]),
     );
+  }
+}
+
+// Dot-matrix trend line + area graph for Weekly Rhythm.
+class TrendPanel extends StatelessWidget {
+  final String title;
+  final List<double?> values;
+  final List<String> labels;
+  final int? highlight;
+  const TrendPanel({super.key, required this.title, required this.values, required this.labels, this.highlight});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = Look.of(context);
+    return Glass(
+      useBlur: false,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          PixelText(title, px: 1.6, color: l.soft),
+          const Spacer(),
+          if (highlight != null && values[highlight!] != null)
+            PixelText('PEAK ${(values[highlight!]! * 100).round()}%', px: 1.5, color: l.signal),
+        ]),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 124,
+          child: CustomPaint(painter: _TrendPainter(values, l.accent, l.signal, fade(l.ink, 0.12), highlight)),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          for (int i = 0; i < labels.length; i++)
+            Expanded(
+              child: Center(
+                child: PixelText(
+                  labels[i],
+                  px: 1.25,
+                  align: CrossAxisAlignment.center,
+                  lineGap: 3,
+                  color: i == highlight ? l.signal : l.soft,
+                ),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  final List<double?> values;
+  final Color accent, signal, grid;
+  final int? highlight;
+  _TrendPainter(this.values, this.accent, this.signal, this.grid, this.highlight);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty) return;
+    const topPad = 10.0;
+    const botPad = 10.0;
+    final h = size.height - topPad - botPad;
+    final colW = size.width / values.length;
+
+    // Dotted horizontal reference guides (0%, 50%, 100%).
+    final dotPaint = Paint()..color = grid;
+    for (final frac in [0.0, 0.5, 1.0]) {
+      final y = topPad + h * (1 - frac);
+      for (double x = 0; x < size.width; x += 6) {
+        canvas.drawCircle(Offset(x, y), 0.9, dotPaint);
+      }
+    }
+
+    final pts = <Offset>[];
+    for (int i = 0; i < values.length; i++) {
+      final v = (values[i] ?? 0).clamp(0.0, 1.0);
+      pts.add(Offset(i * colW + colW * 0.5, topPad + h * (1 - v)));
+    }
+
+    // Subtle gradient area under the trend line.
+    final area = Path()..moveTo(pts.first.dx, topPad + h);
+    for (final p in pts) {
+      area.lineTo(p.dx, p.dy);
+    }
+    area
+      ..lineTo(pts.last.dx, topPad + h)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [fade(accent, 0.16), fade(accent, 0.0)],
+        ).createShader(Rect.fromLTWH(0, topPad, size.width, h)),
+    );
+
+    // Crisp connecting line.
+    final line = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int i = 1; i < pts.length; i++) {
+      line.lineTo(pts[i].dx, pts[i].dy);
+    }
+    canvas.drawPath(
+      line,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeJoin = StrokeJoin.round
+        ..color = fade(accent, 0.85),
+    );
+
+    // Dot-matrix nodes.
+    for (int i = 0; i < pts.length; i++) {
+      final isHi = i == highlight;
+      canvas.drawCircle(pts[i], isHi ? 5.0 : 3.2, Paint()..color = isHi ? signal : accent);
+      if (isHi) {
+        canvas.drawCircle(
+          pts[i],
+          8.5,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = fade(signal, 0.45),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrendPainter old) {
+    if (old.accent != accent || old.signal != signal || old.grid != grid || old.highlight != highlight) {
+      return true;
+    }
+    if (old.values.length != values.length) return true;
+    for (int i = 0; i < values.length; i++) {
+      if (old.values[i] != values[i]) return true;
+    }
+    return false;
   }
 }
 
@@ -1197,25 +1321,24 @@ class ChartPanel extends StatelessWidget {
       useBlur: false,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title.toUpperCase(),
-            style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
+        PixelText(title, px: 1.6, color: l.soft),
         const SizedBox(height: 14),
         SizedBox(
           height: 126,
           child: CustomPaint(painter: _ColumnsPainter(values, l.accent, l.signal, fade(l.ink, 0.06), highlight)),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(children: [
           for (int i = 0; i < labels.length; i++)
             Expanded(
-              child: Text(labels[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 10,
-                      height: 1.25,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      fontWeight: i == highlight ? FontWeight.w700 : FontWeight.w400,
-                      color: i == highlight ? l.signal : l.soft)),
+              child: Center(
+                child: PixelText(
+                  labels[i],
+                  px: 1.35,
+                  align: CrossAxisAlignment.center,
+                  color: i == highlight ? l.signal : l.soft,
+                ),
+              ),
             ),
         ]),
       ]),
@@ -1334,14 +1457,12 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
 
   Widget _label(Look l, String text) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text.toUpperCase(),
-            style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
+        child: PixelText(text, px: 1.6, color: l.soft),
       );
 
   Widget _stepper(Look l, String label, int value, int min, int max, ValueChanged<int> onChanged) {
     return Row(children: [
-      Text(label, style: TextStyle(fontSize: 16, color: l.soft)),
-      const Spacer(),
+      Expanded(child: PixelText(label, px: 1.7, color: l.soft)),
       GlassButton(icon: Px.minus, size: 42, onTap: () => onChanged(value > min ? value - 1 : value)),
       SizedBox(width: 56, child: Center(child: PixelText('$value', px: 4, color: l.ink))),
       GlassButton(icon: Px.plus, size: 42, onTap: () => onChanged(value < max ? value + 1 : value)),
@@ -1360,11 +1481,8 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
           border: on ? l.accent : l.edge,
           radius: 8,
           child: Center(
-            child: Text(Words.daysLetter[i],
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: on ? l.onAccent : l.soft)),
+            child: PixelText(Words.daysLetter[i],
+                px: 1.8, align: CrossAxisAlignment.center, color: on ? l.onAccent : l.soft),
           ),
         ),
       ),
@@ -1386,8 +1504,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
               Row(children: [
                 GlassButton(icon: Px.left, size: 40, onTap: () => Navigator.pop(context)),
                 const SizedBox(width: 16),
-                Text((editing ? Words.editHabitTitle : Words.newHabitTitle).toUpperCase(),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400, letterSpacing: 2.0)),
+                PixelText(editing ? Words.editHabitTitle : Words.newHabitTitle, px: 2.6, color: l.ink),
               ]),
               const SizedBox(height: 28),
 
@@ -1450,8 +1567,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                     color: l.accent,
                     radius: 12,
                     child: Center(
-                      child: Text(Words.save.toUpperCase(),
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 1.6, color: l.onAccent)),
+                      child: PixelText(Words.save, px: 2.0, color: l.onAccent, align: CrossAxisAlignment.center),
                     ),
                   ),
                 ),
@@ -1463,13 +1579,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: Text(Words.delete.toUpperCase(),
-                          style: TextStyle(
-                              fontSize: 12,
-                              letterSpacing: 1.4,
-                              color: l.signal,
-                              decoration: TextDecoration.underline,
-                              decorationColor: l.signal)),
+                      child: PixelText(Words.delete, px: 1.7, color: l.signal, align: CrossAxisAlignment.center),
                     ),
                   ),
                 ),
@@ -1715,13 +1825,8 @@ class ChoicePill extends StatelessWidget {
         border: selected ? l.accent : l.edge,
         radius: 10,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: Text(label,
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  letterSpacing: 0.3,
-                  color: selected ? l.onAccent : l.soft)),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: PixelText(label, px: 1.7, color: selected ? l.onAccent : l.soft, align: CrossAxisAlignment.center),
         ),
       ),
     );
@@ -1739,8 +1844,8 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
         child: Glass(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400)),
-            const SizedBox(height: 10),
+            PixelText(title, px: 2.3, color: l.ink),
+            const SizedBox(height: 12),
             Text(body, style: TextStyle(fontSize: 14, color: l.soft)),
             const SizedBox(height: 24),
             Row(children: [
@@ -1753,7 +1858,7 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
                       color: fade(l.ink, 0.06),
                       border: l.edge,
                       radius: 10,
-                      child: Center(child: Text(Words.cancel.toUpperCase(), style: const TextStyle(fontSize: 12, letterSpacing: 1.2))),
+                      child: Center(child: PixelText(Words.cancel, px: 1.7, color: l.ink, align: CrossAxisAlignment.center)),
                     ),
                   ),
                 ),
@@ -1768,8 +1873,7 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
                       color: l.signal,
                       radius: 10,
                       child: Center(
-                        child: Text(yes.toUpperCase(),
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: Colors.white)),
+                        child: PixelText(yes, px: 1.7, color: Colors.white, align: CrossAxisAlignment.center),
                       ),
                     ),
                   ),
@@ -1864,16 +1968,62 @@ const _glyphs = <String, List<String>>{
   '7': ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
   '8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
   '9': ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..'],
+  'A': ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  'B': ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  'C': ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
+  'D': ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+  'E': ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+  'F': ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  'G': ['.####', '#....', '#....', '#..##', '#...#', '#...#', '.####'],
+  'H': ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  'I': ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  'J': ['..###', '...#.', '...#.', '...#.', '#..#.', '#..#.', '.##..'],
+  'K': ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+  'L': ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+  'M': ['#...#', '##.##', '#.#.#', '#...#', '#...#', '#...#', '#...#'],
+  'N': ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
+  'O': ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  'P': ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  'Q': ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+  'R': ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  'S': ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+  'T': ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  'U': ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  'V': ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+  'W': ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+  'X': ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  'Y': ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  'Z': ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+  ' ': ['...', '...', '...', '...', '...', '...', '...'],
+  '.': ['.', '.', '.', '.', '.', '.', '#'],
+  ',': ['..', '..', '..', '..', '..', '.#', '#.'],
+  ':': ['.', '#', '.', '.', '.', '#', '.'],
+  ';': ['..', '.#', '..', '..', '.#', '.#', '#.'],
+  '!': ['#', '#', '#', '#', '#', '.', '#'],
+  '?': ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'],
+  '-': ['...', '...', '...', '###', '...', '...', '...'],
+  '+': ['...', '..#', '.#.', '###', '.#.', '..#', '...'],
   '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
   '%': ['##...', '##..#', '...#.', '..#..', '.#...', '#..##', '...##'],
+  '(': ['.#', '#.', '#.', '#.', '#.', '#.', '.#'],
+  ')': ['#.', '.#', '.#', '.#', '.#', '.#', '#.'],
+  "'": ['#', '#', '.', '.', '.', '.', '.'],
+  '&': ['.#..', '#.#.', '#.#.', '.#..', '#.#.', '#..#', '.##.'],
 };
+
+bool _canPixel(String t) {
+  for (final r in t.toUpperCase().runes) {
+    final ch = String.fromCharCode(r);
+    if (ch != '\n' && !_glyphs.containsKey(ch)) return false;
+  }
+  return true;
+}
 
 List<String> _textBits(String t) {
   final rows = List<String>.filled(7, '');
   var first = true;
-  for (final ch in t.split('')) {
-    final g = _glyphs[ch];
-    if (g == null) continue;
+  for (final ch in t.toUpperCase().split('')) {
+    final g = _glyphs[ch] ?? _glyphs[' ']!;
     for (int r = 0; r < 7; r++) {
       rows[r] += (first ? '' : '.') + g[r];
     }
@@ -1895,15 +2045,56 @@ class PixelIcon extends StatelessWidget {
       );
 }
 
-// Numbers drawn in a dot-matrix pixel font (digits, / and %).
+// Dot-matrix pixel text (supports A-Z, 0-9, punctuation, and multiline \n).
 class PixelText extends StatelessWidget {
   final String text;
   final double px;
   final Color color;
-  const PixelText(this.text, {super.key, required this.px, required this.color});
+  final CrossAxisAlignment align;
+  final bool fit;
+  final double lineGap;
+
+  const PixelText(
+    this.text, {
+    super.key,
+    required this.px,
+    required this.color,
+    this.align = CrossAxisAlignment.start,
+    this.fit = true,
+    this.lineGap = 4,
+  });
 
   @override
-  Widget build(BuildContext context) => PixelIcon(_textBits(text), px: px, color: color, inset: 0.12);
+  Widget build(BuildContext context) {
+    if (text.isEmpty) return SizedBox(height: 7 * px);
+    if (!_canPixel(text)) {
+      return Text(
+        text,
+        style: TextStyle(fontSize: 7 * px, height: 1.15, fontWeight: FontWeight.w500, color: color),
+      );
+    }
+    final lines = text.split('\n');
+    Widget content;
+    if (lines.length == 1) {
+      content = PixelIcon(_textBits(lines.first), px: px, color: color, inset: 0.12);
+    } else {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: align,
+        children: [
+          for (int i = 0; i < lines.length; i++) ...[
+            if (i > 0) SizedBox(height: lineGap),
+            PixelIcon(_textBits(lines[i]), px: px, color: color, inset: 0.12),
+          ],
+        ],
+      );
+    }
+    if (!fit) return content;
+    final boxAlign = align == CrossAxisAlignment.center
+        ? Alignment.center
+        : (align == CrossAxisAlignment.end ? Alignment.centerRight : Alignment.centerLeft);
+    return FittedBox(fit: BoxFit.scaleDown, alignment: boxAlign, child: content);
+  }
 }
 
 class _BitsPainter extends CustomPainter {
