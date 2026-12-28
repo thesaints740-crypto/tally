@@ -3,7 +3,7 @@
 // #APP #SHELL #TODAY #HISTORY #FORM #PARTS #PIXELS. See GUIDE.md for how to change things.
 
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -14,66 +14,60 @@ class Config {
   static const appName = 'Tally';
   static const fontFamily = 'sans-serif';
   static const haptics = true;
-  static const double blur = 18;     // glass blur strength
-  static const double corner = 3;    // pixel corner size (0 = square corners)
+  static const double blur = 12;     // frosted glass blur strength (0 = off)
+  static const double radius = 14;   // panel corner radius
   static const int historyWeeks = 8; // weeks in the History charts
   static const int sampleDays = 75;  // days of history the sample data creates
 }
 
 // ---- #COLORS ----
+// Edit only these 4 colors per theme (bg, ink, accent, signal); everything else is derived.
 class Look {
-  final Color bgA, bgB;             // background gradient
-  final Color orbA, orbB, orbC;     // soft glow behind the glass
-  final Color ink, soft;            // main text, quiet text
-  final Color glass, edge;          // glass tint, panel outline
-  final double glassA, glassB;      // glass opacity (top-left, bottom-right)
-  final Color accent, onAccent;     // main accent and text on it
-  final Color low, mid, high;       // calendar progress ramp
+  final Color bg;     // base background
+  final Color ink;    // primary text & foreground
+  final Color accent; // primary active / filled state
+  final Color signal; // single restrained hardware indicator (e.g. Nothing red)
+  final bool isDark;
 
   const Look({
-    required this.bgA, required this.bgB,
-    required this.orbA, required this.orbB, required this.orbC,
-    required this.ink, required this.soft,
-    required this.glass, required this.edge,
-    required this.glassA, required this.glassB,
-    required this.accent, required this.onAccent,
-    required this.low, required this.mid, required this.high,
+    required this.bg,
+    required this.ink,
+    required this.accent,
+    required this.signal,
+    required this.isDark,
   });
 
   static const dark = Look(
-    bgA: Color(0xFF0A111F), bgB: Color(0xFF111C33),
-    orbA: Color(0xFF2C8C9A), orbB: Color(0xFF6B5BB5), orbC: Color(0xFF9A7A45),
-    ink: Color(0xFFE8EEF7), soft: Color(0xFF8D9AB3),
-    glass: Color(0xFFFFFFFF), edge: Color(0x33FFFFFF),
-    glassA: 0.14, glassB: 0.05,
-    accent: Color(0xFF8FE0D0), onAccent: Color(0xFF0E1626),
-    low: Color(0xFFC9808F), mid: Color(0xFFD9BE7C), high: Color(0xFF86D6B8),
+    bg: Color(0xFF09090B),
+    ink: Color(0xFFF2F2F4),
+    accent: Color(0xFFF2F2F4),
+    signal: Color(0xFFD71921),
+    isDark: true,
   );
 
   static const light = Look(
-    bgA: Color(0xFFE6EDF6), bgB: Color(0xFFF3EFF8),
-    orbA: Color(0xFF8CC7D6), orbB: Color(0xFFB9A8E6), orbC: Color(0xFFEBCFA0),
-    ink: Color(0xFF172033), soft: Color(0xFF5B6880),
-    glass: Color(0xFFFFFFFF), edge: Color(0x30172033),
-    glassA: 0.70, glassB: 0.35,
-    accent: Color(0xFF2E8F86), onAccent: Color(0xFFFFFFFF),
-    low: Color(0xFFD98C9B), mid: Color(0xFFE0B965), high: Color(0xFF4DB596),
+    bg: Color(0xFFEBEBE7),
+    ink: Color(0xFF111113),
+    accent: Color(0xFF111113),
+    signal: Color(0xFFD71921),
+    isDark: false,
   );
 
-  // Habit colors: each habit takes the next one in the list.
-  static const markers = [
-    Color(0xFF7FD4C1), Color(0xFF9DB4FF), Color(0xFFF2B49B), Color(0xFFC6A8F2),
-    Color(0xFFE6D58F), Color(0xFF92D69A), Color(0xFFF29BB5),
-  ];
-  static const onMarker = Color(0xFF0E1626);
-  static const flame = Color(0xFFE9A55B);
+  // Derived tokens — no need to edit manually.
+  Color get bgBottom => isDark ? Color.lerp(bg, Colors.white, 0.04)! : Color.lerp(bg, Colors.white, 0.45)!;
+  Color get soft => fade(ink, isDark ? 0.52 : 0.56);
+  Color get subtle => fade(ink, isDark ? 0.10 : 0.08);
+  Color get onAccent => isDark ? const Color(0xFF09090B) : const Color(0xFFF5F5F2);
+
+  Color get glassTop => isDark ? fade(Colors.white, 0.10) : fade(Colors.white, 0.72);
+  Color get glassBottom => isDark ? fade(Colors.white, 0.03) : fade(Colors.white, 0.40);
+  Color get edge => isDark ? fade(Colors.white, 0.14) : fade(ink, 0.12);
+  Color get edgeHighlight => isDark ? fade(Colors.white, 0.24) : fade(Colors.white, 0.90);
 
   static Look of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
-  static Color markerFor(int habitId) => markers[habitId % markers.length];
 
-  Color ramp(double f) =>
-      f < 0.5 ? Color.lerp(low, mid, f * 2)! : Color.lerp(mid, high, (f - 0.5) * 2)!;
+  Color ramp(double f) => Color.lerp(fade(ink, 0.10), ink, f.clamp(0.0, 1.0))!;
 }
 
 Color fade(Color c, double opacity) => c.withAlpha((opacity * 255).round());
@@ -463,7 +457,7 @@ class TallyApp extends StatelessWidget {
     return base.copyWith(
       scaffoldBackgroundColor: Colors.transparent,
       splashFactory: NoSplash.splashFactory,
-      colorScheme: base.colorScheme.copyWith(primary: l.accent, surface: l.bgB, onSurface: l.ink),
+      colorScheme: base.colorScheme.copyWith(primary: l.accent, surface: l.bgBottom, onSurface: l.ink),
       textTheme: base.textTheme.apply(
           fontFamily: Config.fontFamily, bodyColor: l.ink, displayColor: l.ink),
     );
@@ -551,15 +545,20 @@ class _ShellState extends State<Shell> {
 
   Widget _navItem(Look l, int i, List<String> icon, String label) {
     final on = _tab == i;
-    final c = on ? l.accent : l.soft;
+    final c = on ? l.ink : l.soft;
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _tab = i),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           PixelIcon(icon, px: 3, color: c),
-          const SizedBox(height: 5),
-          Text(label, style: TextStyle(fontSize: 12, letterSpacing: 0.5, color: c)),
+          const SizedBox(height: 6),
+          Text(label.toUpperCase(),
+              style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                  letterSpacing: 1.4,
+                  color: c)),
         ]),
       ),
     );
@@ -576,16 +575,22 @@ class _ShellState extends State<Shell> {
         body: SafeArea(
           child: Column(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
               child: Row(children: [
-                Text(Config.appName,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, letterSpacing: 3)),
+                Text(Config.appName.toUpperCase(),
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400, letterSpacing: 4)),
+                const SizedBox(width: 8),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: l.signal, shape: BoxShape.circle),
+                ),
                 const Spacer(),
-                GlassButton(icon: Px.dice, tip: Words.addSample, size: 40, onTap: _sample),
+                GlassButton(icon: Px.dice, tip: Words.addSample, size: 38, onTap: _sample),
                 const SizedBox(width: 8),
-                GlassButton(icon: Px.trash, tip: Words.clearData, size: 40, onTap: _clear),
+                GlassButton(icon: Px.trash, tip: Words.clearData, size: 38, onTap: _clear),
                 const SizedBox(width: 8),
-                GlassButton(icon: dark ? Px.sun : Px.moon, tip: Words.switchTheme, size: 40, onTap: _toggleTheme),
+                GlassButton(icon: dark ? Px.sun : Px.moon, tip: Words.switchTheme, size: 38, onTap: _toggleTheme),
               ]),
             ),
             Expanded(
@@ -642,11 +647,12 @@ class _TodayTabState extends State<TodayTab> {
   DateTime _selected = today();
   DateTime _month = DateTime(today().year, today().month);
   bool _expanded = true;
-  int _page = 0;
+  final _page = ValueNotifier<int>(0);
   final _pager = PageController(viewportFraction: 0.88);
 
   @override
   void dispose() {
+    _page.dispose();
     _pager.dispose();
     super.dispose();
   }
@@ -661,8 +667,8 @@ class _TodayTabState extends State<TodayTab> {
     setState(() {
       _selected = d;
       _month = DateTime(d.year, d.month);
-      _page = 0;
     });
+    _page.value = 0;
     if (_pager.hasClients) _pager.jumpToPage(0);
   }
 
@@ -684,57 +690,67 @@ class _TodayTabState extends State<TodayTab> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: CalendarPanel(
-          month: _month,
-          selected: _selected,
-          expanded: _expanded,
-          progressOf: (d) => dayProgress(widget.habits, widget.checkins, d),
-          onSelect: _select,
-          onShift: _shift,
-          onToggle: () => setState(() => _expanded = !_expanded),
+        child: RepaintBoundary(
+          child: CalendarPanel(
+            month: _month,
+            selected: _selected,
+            expanded: _expanded,
+            progressOf: (d) => dayProgress(widget.habits, widget.checkins, d),
+            onSelect: _select,
+            onShift: _shift,
+            onToggle: () => setState(() => _expanded = !_expanded),
+          ),
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(28, 14, 28, 6),
+        padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
         child: Row(children: [
           Expanded(
-            child: Text(Words.dateTitle(_selected),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300)),
+            child: Text(Words.dateTitle(_selected).toUpperCase(),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, letterSpacing: 1.4, color: l.soft)),
           ),
-          PixelText('$doneCount/${shown.length}', px: 3.5, color: l.accent),
+          PixelText('$doneCount/${shown.length}', px: 3.2, color: doneCount == shown.length && shown.isNotEmpty ? l.signal : l.ink),
         ]),
       ),
       Expanded(
         child: PageView.builder(
           controller: _pager,
           itemCount: count,
-          onPageChanged: (i) => setState(() => _page = i),
+          onPageChanged: (i) => _page.value = i,
           itemBuilder: (_, i) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: i == shown.length
-                ? AddCard(onTap: widget.onAdd)
-                : HabitCard(
-                    habit: shown[i],
-                    value: _valueOf(shown[i]),
-                    streak: calcStreak(shown[i], widget.checkins[shown[i].id] ?? {}, today()),
-                    onValue: (v) => widget.onValue(shown[i], _selected, v),
-                    onEdit: () => widget.onEdit(shown[i]),
-                  ),
+            child: RepaintBoundary(
+              child: i == shown.length
+                  ? AddCard(onTap: widget.onAdd)
+                  : HabitCard(
+                      habit: shown[i],
+                      value: _valueOf(shown[i]),
+                      streak: calcStreak(shown[i], widget.checkins[shown[i].id] ?? {}, today()),
+                      onValue: (v) => widget.onValue(shown[i], _selected, v),
+                      onEdit: () => widget.onEdit(shown[i]),
+                    ),
+            ),
           ),
         ),
       ),
       Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 4),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (int i = 0; i < count; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: i == _page ? 16 : 6,
-              height: 6,
-              color: i == _page ? l.ink : fade(l.ink, 0.25),
-            ),
-        ]),
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: ValueListenableBuilder<int>(
+          valueListenable: _page,
+          builder: (_, page, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (int i = 0; i < count; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == page ? 16 : 5,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: i == page ? l.ink : fade(l.ink, 0.22),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ]),
+        ),
       ),
     ]);
   }
@@ -760,14 +776,15 @@ class CalendarPanel extends StatelessWidget {
     required this.onToggle,
   });
 
-  Widget _cell(Look l, DateTime d) {
-    if (expanded && d.month != month.month) return const SizedBox(height: 38);
-    final now = today();
+  Widget _cell(Look l, DateTime d, DateTime now) {
+    if (expanded && d.month != month.month) return const SizedBox(height: 36);
     final future = d.isAfter(now);
     final prog = future ? null : progressOf(d);
     final sel = d == selected;
     final isToday = d == now;
-    final fill = prog == null ? Colors.transparent : fade(l.ramp(prog), 0.22 + 0.58 * prog);
+    final fill = prog == null
+        ? Colors.transparent
+        : fade(l.ink, l.isDark ? (0.04 + 0.16 * prog) : (0.04 + 0.14 * prog));
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -775,18 +792,31 @@ class CalendarPanel extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(2),
         child: SizedBox(
-          height: 34,
+          height: 32,
           child: PixelBox(
             color: fill,
-            border: sel ? l.ink : (isToday ? l.accent : Colors.transparent),
-            borderWidth: sel ? 2 : 1.5,
-            step: 2,
-            child: Center(
-              child: Text('${d.day}',
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: sel || isToday ? FontWeight.w700 : FontWeight.w400,
-                      color: future ? fade(l.ink, 0.4) : l.ink)),
+            border: sel ? l.ink : (isToday ? fade(l.signal, 0.75) : Colors.transparent),
+            borderWidth: sel ? 1.5 : 1.0,
+            radius: 7,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Text('${d.day}',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontWeight: sel || isToday ? FontWeight.w600 : FontWeight.w400,
+                        color: future ? fade(l.ink, 0.28) : l.ink)),
+                if (isToday && !sel)
+                  Positioned(
+                    bottom: 3,
+                    child: Container(
+                      width: 3,
+                      height: 3,
+                      decoration: BoxDecoration(color: l.signal, shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -797,6 +827,7 @@ class CalendarPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
+    final now = today();
     final last = DateTime(month.year, month.month + 1, 0);
     final starts = <DateTime>[];
     if (expanded) {
@@ -810,38 +841,42 @@ class CalendarPanel extends StatelessWidget {
     }
 
     return Glass(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       child: Column(children: [
         Row(children: [
-          GlassButton(icon: Px.left, size: 34, onTap: () => onShift(-1)),
+          GlassButton(icon: Px.left, size: 32, onTap: () => onShift(-1)),
           Expanded(
             child: Center(
-              child: Text('${Words.monthsLong[month.month - 1]} ${month.year}',
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w300, letterSpacing: 0.5)),
+              child: Text('${Words.monthsLong[month.month - 1].toUpperCase()} ${month.year}',
+                  style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 1.8,
+                      fontFeatures: [FontFeature.tabularFigures()])),
             ),
           ),
-          GlassButton(icon: Px.right, size: 34, onTap: () => onShift(1)),
+          GlassButton(icon: Px.right, size: 32, onTap: () => onShift(1)),
         ]),
         const SizedBox(height: 10),
         Row(children: [
           for (final s in Words.daysLetter)
-            Expanded(child: Center(child: Text(s, style: TextStyle(fontSize: 12, color: l.soft)))),
+            Expanded(child: Center(child: Text(s, style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)))),
         ]),
-        const SizedBox(height: 2),
+        const SizedBox(height: 3),
         AnimatedSize(
-          duration: const Duration(milliseconds: 250),
+          duration: const Duration(milliseconds: 220),
           alignment: Alignment.topCenter,
           child: Column(children: [
             for (final w in starts)
-              Row(children: [for (int i = 0; i < 7; i++) Expanded(child: _cell(l, addDays(w, i)))]),
+              Row(children: [for (int i = 0; i < 7; i++) Expanded(child: _cell(l, addDays(w, i), now))]),
           ]),
         ),
         GestureDetector(
           onTap: onToggle,
           behavior: HitTestBehavior.opaque,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 40),
-            child: PixelIcon(expanded ? Px.up : Px.down, px: 2.5, color: l.soft),
+            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 40),
+            child: PixelIcon(expanded ? Px.up : Px.down, px: 2.2, color: l.soft),
           ),
         ),
       ]),
@@ -869,23 +904,21 @@ class HabitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    final marker = Look.markerFor(habit.id!);
     final frac = min(1.0, value / habit.target);
     final done = frac >= 1;
 
     final control = habit.isCount
         ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            GlassButton(icon: Px.minus, size: 56, onTap: () => onValue(max(0, value - 1))),
-            const SizedBox(width: 22),
-            PixelText('$value/${habit.target}', px: 5, color: done ? marker : l.ink),
-            const SizedBox(width: 22),
-            GlassButton(icon: Px.plus, size: 56, onTap: () => onValue(value + 1)),
+            GlassButton(icon: Px.minus, size: 52, onTap: () => onValue(max(0, value - 1))),
+            const SizedBox(width: 24),
+            PixelText('$value/${habit.target}', px: 4.5, color: l.ink),
+            const SizedBox(width: 24),
+            GlassButton(icon: Px.plus, size: 52, onTap: () => onValue(value + 1)),
           ])
-        : BigTick(done: done, marker: marker, onTap: () => onValue(done ? 0 : 1));
+        : BigTick(done: done, onTap: () => onValue(done ? 0 : 1));
 
     return Glass(
-      tint: marker,
-      edge: done ? fade(marker, 0.75) : null,
+      edge: done ? fade(l.ink, 0.36) : null,
       padding: const EdgeInsets.all(22),
       child: LayoutBuilder(
         builder: (_, c) => FittedBox(
@@ -895,12 +928,22 @@ class HabitCard extends StatelessWidget {
             width: c.maxWidth,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Container(width: 10, height: 10, color: marker),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: done ? l.signal : fade(l.ink, 0.35),
+                    shape: BoxShape.circle,
+                  ),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: Text(scheduleLabel(habit), style: TextStyle(fontSize: 15, color: l.soft))),
-                PixelIcon(Px.flame, px: 3, color: streak.current > 0 ? Look.flame : fade(l.ink, 0.25)),
-                const SizedBox(width: 8),
-                PixelText('${streak.current}', px: 3.5, color: l.ink),
+                Expanded(
+                  child: Text(scheduleLabel(habit).toUpperCase(),
+                      style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: l.soft)),
+                ),
+                PixelIcon(Px.flame, px: 2.8, color: streak.current > 0 ? l.signal : fade(l.ink, 0.22)),
+                const SizedBox(width: 7),
+                PixelText('${streak.current}', px: 3.2, color: l.ink),
               ]),
               const SizedBox(height: 16),
               GestureDetector(
@@ -908,21 +951,26 @@ class HabitCard extends StatelessWidget {
                 child: Text(habit.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w300)),
+                    style: const TextStyle(fontSize: 32, height: 1.12, fontWeight: FontWeight.w300, letterSpacing: -0.3)),
               ),
               const SizedBox(height: 20),
-              SizedBox(height: 116, child: Center(child: control)),
+              SizedBox(height: 112, child: Center(child: control)),
               const SizedBox(height: 20),
-              PixelBar(value: frac, color: marker, blocks: 16, height: 14),
+              PixelBar(value: frac, color: l.accent, blocks: 18, height: 10),
               const SizedBox(height: 12),
               Row(children: [
-                Text(Words.best(streak.best, streak.weekly), style: TextStyle(fontSize: 14, color: l.soft)),
+                Text(Words.best(streak.best, streak.weekly).toUpperCase(),
+                    style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
                 const Spacer(),
                 GestureDetector(
                   onTap: onEdit,
                   behavior: HitTestBehavior.opaque,
-                  child: Text(Words.edit,
-                      style: TextStyle(fontSize: 14, color: l.soft, decoration: TextDecoration.underline)),
+                  child: Text(Words.edit.toUpperCase(),
+                      style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          color: l.soft,
+                          decoration: TextDecoration.underline)),
                 ),
               ]),
             ]),
@@ -945,9 +993,10 @@ class AddCard extends StatelessWidget {
       child: Glass(
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            PixelIcon(Px.plus, px: 8, color: l.soft),
+            PixelIcon(Px.plus, px: 7, color: l.soft),
             const SizedBox(height: 16),
-            Text(Words.newHabit, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w300, color: l.soft)),
+            Text(Words.newHabit.toUpperCase(),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, letterSpacing: 1.8, color: l.soft)),
           ]),
         ),
       ),
@@ -958,9 +1007,8 @@ class AddCard extends StatelessWidget {
 // The large tap target for "tick it off" habits.
 class BigTick extends StatelessWidget {
   final bool done;
-  final Color marker;
   final VoidCallback onTap;
-  const BigTick({super.key, required this.done, required this.marker, required this.onTap});
+  const BigTick({super.key, required this.done, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -968,21 +1016,21 @@ class BigTick extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedScale(
-        scale: done ? 1.0 : 0.94,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.elasticOut,
+        scale: done ? 1.0 : 0.95,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutBack,
         child: TweenAnimationBuilder<Color?>(
-          tween: ColorTween(end: done ? marker : fade(l.ink, 0.07)),
-          duration: const Duration(milliseconds: 250),
+          tween: ColorTween(end: done ? l.accent : fade(l.ink, 0.05)),
+          duration: const Duration(milliseconds: 200),
           builder: (_, c, __) => SizedBox(
-            width: 112,
-            height: 112,
+            width: 108,
+            height: 108,
             child: PixelBox(
               color: c ?? Colors.transparent,
-              border: done ? marker : l.edge,
-              step: 6,
+              border: done ? l.accent : l.edge,
+              radius: 16,
               child: Center(
-                child: PixelIcon(Px.check, px: 9, color: done ? Look.onMarker : fade(l.ink, 0.22)),
+                child: PixelIcon(Px.check, px: 8.5, color: done ? l.onAccent : fade(l.ink, 0.24)),
               ),
             ),
           ),
@@ -1052,38 +1100,47 @@ class HistoryTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       children: [
-        Glass(
-          padding: const EdgeInsets.all(22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              PixelText('${(overall * 100).round()}%', px: 8, color: l.accent),
-              const SizedBox(width: 20),
-              Expanded(child: Text(Words.summaryLabel, style: TextStyle(fontSize: 16, height: 1.3, color: l.soft))),
+        RepaintBoundary(
+          child: Glass(
+            padding: const EdgeInsets.all(22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                PixelText('${(overall * 100).round()}%', px: 7.5, color: l.ink),
+                const SizedBox(width: 20),
+                Expanded(
+                    child: Text(Words.summaryLabel.toUpperCase(),
+                        style: TextStyle(fontSize: 11, height: 1.4, letterSpacing: 1.3, color: l.soft))),
+              ]),
+              const SizedBox(height: 14),
+              Text(Words.stats(completed, bestNow), style: TextStyle(fontSize: 13, color: l.soft)),
             ]),
-            const SizedBox(height: 14),
-            Text(Words.stats(completed, bestNow), style: TextStyle(fontSize: 14, color: l.soft)),
-          ]),
+          ),
         ),
         const SizedBox(height: 14),
-        ChartPanel(
-          title: Words.weeklyTitle,
-          values: weekly,
-          labels: [for (final ws in weekStarts) '${ws.day}\n${Words.months[ws.month - 1]}'],
+        RepaintBoundary(
+          child: ChartPanel(
+            title: Words.weeklyTitle,
+            values: weekly,
+            labels: [for (final ws in weekStarts) '${ws.day}\n${Words.months[ws.month - 1]}'],
+          ),
         ),
         const SizedBox(height: 14),
-        ChartPanel(
-          title: Words.weekdayTitle,
-          values: byDay,
-          labels: Words.daysLetter,
-          highlight: strongest,
+        RepaintBoundary(
+          child: ChartPanel(
+            title: Words.weekdayTitle,
+            values: byDay,
+            labels: Words.daysLetter,
+            highlight: strongest,
+          ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
-          child: Text(Words.habitsTitle, style: TextStyle(fontSize: 14, color: l.soft)),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+          child: Text(Words.habitsTitle.toUpperCase(),
+              style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
         ),
         for (final h in habits) ...[
-          _habitRow(l, h),
+          RepaintBoundary(child: _habitRow(l, h)),
           const SizedBox(height: 12),
         ],
       ],
@@ -1094,24 +1151,32 @@ class HistoryTab extends StatelessWidget {
     final data = checkins[h.id] ?? {};
     final rate = habitRate(h, data, 30);
     final streak = calcStreak(h, data, today());
-    final marker = Look.markerFor(h.id!);
     return Glass(
-      tint: marker,
+      useBlur: false,
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Container(width: 10, height: 10, color: marker),
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: streak.current > 0 ? l.signal : fade(l.ink, 0.3),
+              shape: BoxShape.circle,
+            ),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Text(h.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w300))),
+          Expanded(child: Text(h.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w300))),
           PixelText('${(rate * 100).round()}%', px: 3, color: l.ink),
         ]),
         const SizedBox(height: 12),
-        PixelBar(value: rate, color: marker, blocks: 24, height: 10),
+        PixelBar(value: rate, color: l.accent, blocks: 24, height: 8),
         const SizedBox(height: 10),
         Row(children: [
-          Text(Words.current(streak.current, streak.weekly), style: TextStyle(fontSize: 13, color: l.soft)),
+          Text(Words.current(streak.current, streak.weekly).toUpperCase(),
+              style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
           const Spacer(),
-          Text(Words.best(streak.best, streak.weekly), style: TextStyle(fontSize: 13, color: l.soft)),
+          Text(Words.best(streak.best, streak.weekly).toUpperCase(),
+              style: TextStyle(fontSize: 11, letterSpacing: 1.0, color: l.soft)),
         ]),
       ]),
     );
@@ -1129,13 +1194,15 @@ class ChartPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = Look.of(context);
     return Glass(
+      useBlur: false,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: TextStyle(fontSize: 14, color: l.soft)),
+        Text(title.toUpperCase(),
+            style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
         const SizedBox(height: 14),
         SizedBox(
-          height: 130,
-          child: CustomPaint(painter: _ColumnsPainter(values, l.accent, fade(l.ink, 0.07), highlight)),
+          height: 126,
+          child: CustomPaint(painter: _ColumnsPainter(values, l.accent, l.signal, fade(l.ink, 0.06), highlight)),
         ),
         const SizedBox(height: 8),
         Row(children: [
@@ -1144,10 +1211,11 @@ class ChartPanel extends StatelessWidget {
               child: Text(labels[i],
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 11,
-                      height: 1.2,
-                      fontWeight: i == highlight ? FontWeight.w800 : FontWeight.w400,
-                      color: i == highlight ? l.accent : l.soft)),
+                      fontSize: 10,
+                      height: 1.25,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      fontWeight: i == highlight ? FontWeight.w700 : FontWeight.w400,
+                      color: i == highlight ? l.signal : l.soft)),
             ),
         ]),
       ]),
@@ -1158,9 +1226,9 @@ class ChartPanel extends StatelessWidget {
 // Bar chart made of small blocks: ten blocks per column.
 class _ColumnsPainter extends CustomPainter {
   final List<double?> values;
-  final Color accent, empty;
+  final Color accent, signal, empty;
   final int? highlight;
-  _ColumnsPainter(this.values, this.accent, this.empty, this.highlight);
+  _ColumnsPainter(this.values, this.accent, this.signal, this.empty, this.highlight);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1168,20 +1236,34 @@ class _ColumnsPainter extends CustomPainter {
     const gap = 3.0;
     final colW = size.width / values.length;
     final bh = (size.height - gap * (rows - 1)) / rows;
+    final paint = Paint();
     for (int c = 0; c < values.length; c++) {
       final filled = ((values[c] ?? 0) * rows).round();
       final x = c * colW + 4;
+      final isHi = c == highlight;
       for (int r = 0; r < rows; r++) {
         final y = size.height - (r + 1) * bh - r * gap;
-        final base = Color.lerp(fade(accent, 0.35), accent, r / (rows - 1))!;
-        final color = r < filled ? (c == highlight ? accent : base) : empty;
-        canvas.drawRect(Rect.fromLTWH(x, y, colW - 8, bh), Paint()..color = color);
+        final base = Color.lerp(fade(accent, 0.30), accent, r / (rows - 1))!;
+        paint.color = r < filled ? (isHi ? (r == filled - 1 ? signal : accent) : base) : empty;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(x, y, colW - 8, bh), const Radius.circular(1.5)),
+          paint,
+        );
       }
     }
   }
 
   @override
-  bool shouldRepaint(_ColumnsPainter old) => true;
+  bool shouldRepaint(_ColumnsPainter old) {
+    if (old.accent != accent || old.signal != signal || old.empty != empty || old.highlight != highlight) {
+      return true;
+    }
+    if (old.values.length != values.length) return true;
+    for (int i = 0; i < values.length; i++) {
+      if (old.values[i] != values[i]) return true;
+    }
+    return false;
+  }
 }
 
 // ---- #FORM ---- add or edit a habit
@@ -1252,16 +1334,17 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
 
   Widget _label(Look l, String text) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text, style: TextStyle(fontSize: 15, color: l.soft)),
+        child: Text(text.toUpperCase(),
+            style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w500, color: l.soft)),
       );
 
   Widget _stepper(Look l, String label, int value, int min, int max, ValueChanged<int> onChanged) {
     return Row(children: [
-      Text(label, style: TextStyle(fontSize: 17, color: l.soft)),
+      Text(label, style: TextStyle(fontSize: 16, color: l.soft)),
       const Spacer(),
-      GlassButton(icon: Px.minus, size: 44, onTap: () => onChanged(value > min ? value - 1 : value)),
+      GlassButton(icon: Px.minus, size: 42, onTap: () => onChanged(value > min ? value - 1 : value)),
       SizedBox(width: 56, child: Center(child: PixelText('$value', px: 4, color: l.ink))),
-      GlassButton(icon: Px.plus, size: 44, onTap: () => onChanged(value < max ? value + 1 : value)),
+      GlassButton(icon: Px.plus, size: 42, onTap: () => onChanged(value < max ? value + 1 : value)),
     ]);
   }
 
@@ -1273,12 +1356,15 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
         width: 40,
         height: 40,
         child: PixelBox(
-          color: on ? fade(l.accent, 0.3) : fade(l.ink, 0.06),
+          color: on ? l.accent : fade(l.ink, 0.05),
           border: on ? l.accent : l.edge,
-          step: 2,
+          radius: 8,
           child: Center(
             child: Text(Words.daysLetter[i],
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on ? l.accent : l.soft)),
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: on ? l.onAccent : l.soft)),
           ),
         ),
       ),
@@ -1298,10 +1384,10 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
             children: [
               Row(children: [
-                GlassButton(icon: Px.left, size: 44, onTap: () => Navigator.pop(context)),
+                GlassButton(icon: Px.left, size: 40, onTap: () => Navigator.pop(context)),
                 const SizedBox(width: 16),
-                Text(editing ? Words.editHabitTitle : Words.newHabitTitle,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300)),
+                Text((editing ? Words.editHabitTitle : Words.newHabitTitle).toUpperCase(),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400, letterSpacing: 2.0)),
               ]),
               const SizedBox(height: 28),
 
@@ -1310,20 +1396,20 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: TextField(
                   controller: _name,
-                  cursorColor: l.accent,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300),
+                  cursorColor: l.signal,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w300),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: Words.hintName,
                     hintStyle: TextStyle(color: l.soft),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 18),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
                   ),
                 ),
               ),
               if (_nameMissing)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(Words.nameMissing, style: const TextStyle(fontSize: 14, color: Look.flame)),
+                  child: Text(Words.nameMissing, style: TextStyle(fontSize: 13, color: l.signal)),
                 ),
               const SizedBox(height: 28),
 
@@ -1359,13 +1445,13 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
               GestureDetector(
                 onTap: _save,
                 child: SizedBox(
-                  height: 60,
+                  height: 54,
                   child: PixelBox(
                     color: l.accent,
-                    step: 4,
+                    radius: 12,
                     child: Center(
-                      child: Text(Words.save,
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: l.onAccent)),
+                      child: Text(Words.save.toUpperCase(),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 1.6, color: l.onAccent)),
                     ),
                   ),
                 ),
@@ -1377,8 +1463,13 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: Text(Words.delete,
-                          style: TextStyle(fontSize: 16, color: l.soft, decoration: TextDecoration.underline)),
+                      child: Text(Words.delete.toUpperCase(),
+                          style: TextStyle(
+                              fontSize: 12,
+                              letterSpacing: 1.4,
+                              color: l.signal,
+                              decoration: TextDecoration.underline,
+                              decorationColor: l.signal)),
                     ),
                   ),
                 ),
@@ -1392,7 +1483,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
 
 // ---- #PARTS ---- shared building blocks
 
-// Soft gradient with a few blurred glows and a faint dot grid.
+// Minimal monochrome architectural backdrop with subtle light sheen, concentric arcs, and dot-matrix grid.
 class AppBackdrop extends StatelessWidget {
   final Widget child;
   const AppBackdrop({super.key, required this.child});
@@ -1400,7 +1491,9 @@ class AppBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(fit: StackFit.expand, children: [
-      CustomPaint(painter: _BackdropPainter(Look.of(context))),
+      RepaintBoundary(
+        child: CustomPaint(painter: _BackdropPainter(Look.of(context))),
+      ),
       child,
     ]);
   }
@@ -1415,140 +1508,167 @@ class _BackdropPainter extends CustomPainter {
     final rect = Offset.zero & size;
     canvas.drawRect(
       rect,
-      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [l.bgA, l.bgB]).createShader(rect),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [l.bg, l.bgBottom],
+        ).createShader(rect),
     );
-    void orb(Offset c, double r, Color color) {
+
+    // Subtle monochrome light sheen so frosted glass panels have depth.
+    void sheen(Offset c, double r, double strength) {
+      final glowColor = l.isDark ? Colors.white : Colors.white;
       canvas.drawCircle(
         c,
         r,
-        Paint()..shader = RadialGradient(colors: [fade(color, 0.45), fade(color, 0)]).createShader(Rect.fromCircle(center: c, radius: r)),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [fade(glowColor, strength), fade(glowColor, 0)],
+          ).createShader(Rect.fromCircle(center: c, radius: r)),
       );
     }
-    orb(Offset(size.width * 0.1, size.height * 0.12), size.width * 0.75, l.orbA);
-    orb(Offset(size.width * 0.95, size.height * 0.5), size.width * 0.8, l.orbB);
-    orb(Offset(size.width * 0.2, size.height * 0.98), size.width * 0.8, l.orbC);
 
-    final dot = Paint()..color = fade(l.ink, 0.05);
-    for (double y = 8; y < size.height; y += 18) {
-      for (double x = 8; x < size.width; x += 18) {
-        canvas.drawRect(Rect.fromLTWH(x, y, 2, 2), dot);
+    sheen(Offset(size.width * 0.15, size.height * 0.10), size.width * 0.72, l.isDark ? 0.08 : 0.45);
+    sheen(Offset(size.width * 0.88, size.height * 0.62), size.width * 0.68, l.isDark ? 0.05 : 0.30);
+
+    // Minimal concentric hairline geometry.
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = fade(l.ink, l.isDark ? 0.045 : 0.04);
+    final ringCenter = Offset(size.width * 0.82, size.height * 0.22);
+    canvas.drawCircle(ringCenter, size.width * 0.38, ringPaint);
+    canvas.drawCircle(ringCenter, size.width * 0.62, ringPaint);
+
+    // Dot-matrix grid drawn in a single GPU call.
+    final points = <Offset>[];
+    for (double y = 12; y < size.height; y += 20) {
+      for (double x = 12; x < size.width; x += 20) {
+        points.add(Offset(x, y));
       }
     }
+    canvas.drawPoints(
+      PointMode.points,
+      points,
+      Paint()
+        ..color = fade(l.ink, l.isDark ? 0.08 : 0.07)
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+    );
   }
 
   @override
   bool shouldRepaint(_BackdropPainter old) => old.l != l;
 }
 
-// Frosted glass panel with pixel-notched corners.
+// Frosted glass panel with specular hairline border.
 class Glass extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  final Color? tint, edge;
-  const Glass({super.key, required this.child, this.padding = EdgeInsets.zero, this.tint, this.edge});
+  final Color? edge;
+  final double radius;
+  final bool useBlur;
+
+  const Glass({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.edge,
+    this.radius = Config.radius,
+    this.useBlur = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    final base = tint ?? l.glass;
-    final a = tint == null ? l.glassA : l.glassA + 0.08;
-    final b = tint == null ? l.glassB : l.glassB * 0.6;
-    return CustomPaint(
-      foregroundPainter: _PixelPainter(Colors.transparent, edge ?? l.edge, 1.5, Config.corner),
-      child: ClipPath(
-        clipper: _PixelClipper(Config.corner),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: Config.blur, sigmaY: Config.blur),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [fade(base, a), fade(base, b)],
-              ),
-            ),
-            child: child,
-          ),
+    final borderRadius = BorderRadius.circular(radius);
+
+    Widget surface = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [l.glassTop, l.glassBottom],
         ),
+      ),
+      child: child,
+    );
+
+    if (useBlur && Config.blur > 0) {
+      surface = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: Config.blur, sigmaY: Config.blur),
+        child: surface,
+      );
+    }
+
+    return CustomPaint(
+      foregroundPainter: _GlassEdgePainter(
+        radius: radius,
+        topColor: edge ?? l.edgeHighlight,
+        bottomColor: edge ?? l.edge,
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: surface,
       ),
     );
   }
 }
 
-Path pixelPath(Size s, double step) {
-  final w = s.width, h = s.height;
-  final k = min(step, min(w, h) / 4);
-  if (k <= 0) return Path()..addRect(Offset.zero & s);
-  return Path()
-    ..moveTo(2 * k, 0)
-    ..lineTo(w - 2 * k, 0)
-    ..lineTo(w - 2 * k, k)
-    ..lineTo(w - k, k)
-    ..lineTo(w - k, 2 * k)
-    ..lineTo(w, 2 * k)
-    ..lineTo(w, h - 2 * k)
-    ..lineTo(w - k, h - 2 * k)
-    ..lineTo(w - k, h - k)
-    ..lineTo(w - 2 * k, h - k)
-    ..lineTo(w - 2 * k, h)
-    ..lineTo(2 * k, h)
-    ..lineTo(2 * k, h - k)
-    ..lineTo(k, h - k)
-    ..lineTo(k, h - 2 * k)
-    ..lineTo(0, h - 2 * k)
-    ..lineTo(0, 2 * k)
-    ..lineTo(k, 2 * k)
-    ..lineTo(k, k)
-    ..lineTo(2 * k, k)
-    ..close();
-}
-
-class _PixelClipper extends CustomClipper<Path> {
-  final double step;
-  _PixelClipper(this.step);
-  @override
-  Path getClip(Size size) => pixelPath(size, step);
-  @override
-  bool shouldReclip(_PixelClipper old) => old.step != step;
-}
-
-class _PixelPainter extends CustomPainter {
-  final Color fill;
-  final Color? border;
-  final double borderWidth, step;
-  _PixelPainter(this.fill, this.border, this.borderWidth, this.step);
+class _GlassEdgePainter extends CustomPainter {
+  final double radius;
+  final Color topColor, bottomColor;
+  _GlassEdgePainter({required this.radius, required this.topColor, required this.bottomColor});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = pixelPath(size, step);
-    if (fill.alpha > 0) canvas.drawPath(path, Paint()..color = fill);
-    if (border != null && border!.alpha > 0) {
-      canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = borderWidth
-            ..color = border!);
-    }
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [topColor, bottomColor],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
   }
 
   @override
-  bool shouldRepaint(_PixelPainter old) =>
-      old.fill != fill || old.border != border || old.borderWidth != borderWidth || old.step != step;
+  bool shouldRepaint(_GlassEdgePainter old) =>
+      old.radius != radius || old.topColor != topColor || old.bottomColor != bottomColor;
 }
 
-// Flat filled box with pixel-notched corners (used for small controls and calendar days).
+// Clean industrial box for controls, buttons, and calendar cells.
 class PixelBox extends StatelessWidget {
   final Widget? child;
   final Color color;
   final Color? border;
-  final double borderWidth, step;
-  const PixelBox({super.key, this.child, required this.color, this.border, this.borderWidth = 1.5, this.step = 3});
+  final double borderWidth, radius;
+  const PixelBox({
+    super.key,
+    this.child,
+    required this.color,
+    this.border,
+    this.borderWidth = 1.0,
+    this.radius = 10,
+  });
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(painter: _PixelPainter(color, border, borderWidth, step), child: child);
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(radius),
+          border: border != null && border!.a > 0
+              ? Border.all(color: border!, width: borderWidth)
+              : null,
+        ),
+        child: child,
+      );
 }
 
 class GlassButton extends StatelessWidget {
@@ -1568,10 +1688,10 @@ class GlassButton extends StatelessWidget {
         width: size,
         height: size,
         child: PixelBox(
-          color: fade(l.ink, 0.07),
+          color: fade(l.ink, l.isDark ? 0.06 : 0.05),
           border: l.edge,
-          step: 2,
-          child: Center(child: PixelIcon(icon, px: size >= 48 ? 3.5 : 2.5, color: l.ink)),
+          radius: 10,
+          child: Center(child: PixelIcon(icon, px: size >= 48 ? 3.2 : 2.3, color: l.ink)),
         ),
       ),
     );
@@ -1591,16 +1711,17 @@ class ChoicePill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: PixelBox(
-        color: selected ? fade(l.accent, 0.28) : fade(l.ink, 0.06),
+        color: selected ? l.accent : fade(l.ink, 0.05),
         border: selected ? l.accent : l.edge,
-        step: 3,
+        radius: 10,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           child: Text(label,
               style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 14,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? l.accent : l.soft)),
+                  letterSpacing: 0.3,
+                  color: selected ? l.onAccent : l.soft)),
         ),
       ),
     );
@@ -1618,21 +1739,21 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
         child: Glass(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300)),
+            Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w400)),
             const SizedBox(height: 10),
-            Text(body, style: TextStyle(fontSize: 16, color: l.soft)),
+            Text(body, style: TextStyle(fontSize: 14, color: l.soft)),
             const SizedBox(height: 24),
             Row(children: [
               Expanded(
                 child: GestureDetector(
                   onTap: () => Navigator.pop(ctx, false),
                   child: SizedBox(
-                    height: 48,
+                    height: 46,
                     child: PixelBox(
-                      color: fade(l.ink, 0.07),
+                      color: fade(l.ink, 0.06),
                       border: l.edge,
-                      step: 3,
-                      child: Center(child: Text(Words.cancel, style: const TextStyle(fontSize: 16))),
+                      radius: 10,
+                      child: Center(child: Text(Words.cancel.toUpperCase(), style: const TextStyle(fontSize: 12, letterSpacing: 1.2))),
                     ),
                   ),
                 ),
@@ -1642,12 +1763,13 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
                 child: GestureDetector(
                   onTap: () => Navigator.pop(ctx, true),
                   child: SizedBox(
-                    height: 48,
+                    height: 46,
                     child: PixelBox(
-                      color: l.accent,
-                      step: 3,
+                      color: l.signal,
+                      radius: 10,
                       child: Center(
-                        child: Text(yes, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: l.onAccent)),
+                        child: Text(yes.toUpperCase(),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: Colors.white)),
                       ),
                     ),
                   ),
@@ -1662,7 +1784,7 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
   return result ?? false;
 }
 
-// Progress as a row of small square blocks.
+// Progress as a row of small segmented blocks.
 class PixelBar extends StatelessWidget {
   final double value;
   final Color color;
@@ -1675,7 +1797,7 @@ class PixelBar extends StatelessWidget {
     final track = fade(Look.of(context).ink, 0.10);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
-      duration: const Duration(milliseconds: 450),
+      duration: const Duration(milliseconds: 360),
       curve: Curves.easeOutCubic,
       builder: (_, f, __) => SizedBox(
         height: height,
@@ -1696,16 +1818,21 @@ class _BarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const gap = 3.0;
     final bw = (size.width - gap * (blocks - 1)) / blocks;
+    final trackPaint = Paint()..color = track;
+    final fillPaint = Paint();
     for (int i = 0; i < blocks; i++) {
-      final rect = Rect.fromLTWH(i * (bw + gap), 0, bw, size.height);
-      canvas.drawRect(rect, Paint()..color = track);
+      final rrect = RRect.fromRectAndRadius(Rect.fromLTWH(i * (bw + gap), 0, bw, size.height), const Radius.circular(1.5));
+      canvas.drawRRect(rrect, trackPaint);
       final a = (f * blocks - i).clamp(0.0, 1.0).toDouble();
-      if (a > 0) canvas.drawRect(rect, Paint()..color = fade(color, 0.3 + 0.7 * a));
+      if (a > 0) {
+        fillPaint.color = fade(color, 0.25 + 0.75 * a);
+        canvas.drawRRect(rrect, fillPaint);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) => old.f != f || old.color != color || old.track != track;
+  bool shouldRepaint(_BarPainter old) => old.f != f || old.color != color || old.track != track || old.blocks != blocks;
 }
 
 // ---- #PIXELS ---- tiny bitmaps drawn as squares (# = filled)
@@ -1759,7 +1886,7 @@ class PixelIcon extends StatelessWidget {
   final List<String> bits;
   final double px, inset;
   final Color color;
-  const PixelIcon(this.bits, {super.key, required this.px, required this.color, this.inset = 0});
+  const PixelIcon(this.bits, {super.key, required this.px, required this.color, this.inset = 0.08});
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -1776,7 +1903,7 @@ class PixelText extends StatelessWidget {
   const PixelText(this.text, {super.key, required this.px, required this.color});
 
   @override
-  Widget build(BuildContext context) => PixelIcon(_textBits(text), px: px, color: color, inset: 0.1);
+  Widget build(BuildContext context) => PixelIcon(_textBits(text), px: px, color: color, inset: 0.12);
 }
 
 class _BitsPainter extends CustomPainter {
@@ -1788,16 +1915,27 @@ class _BitsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    final s = px * (1 - 2 * inset);
-    for (int r = 0; r < bits.length; r++) {
-      for (int c = 0; c < bits[r].length; c++) {
-        if (bits[r][c] == '#') {
-          canvas.drawRect(Rect.fromLTWH(c * px + inset * px, r * px + inset * px, s, s), paint);
+    final r = px * (0.5 - inset);
+    final half = px * 0.5;
+    for (int row = 0; row < bits.length; row++) {
+      final line = bits[row];
+      final cy = row * px + half;
+      for (int col = 0; col < line.length; col++) {
+        if (line.codeUnitAt(col) == 35) { // '#'
+          canvas.drawCircle(Offset(col * px + half, cy), r, paint);
         }
       }
     }
   }
 
   @override
-  bool shouldRepaint(_BitsPainter old) => true;
+  bool shouldRepaint(_BitsPainter old) {
+    if (old.color != color || old.px != px || old.inset != inset || old.bits.length != bits.length) {
+      return true;
+    }
+    for (int i = 0; i < bits.length; i++) {
+      if (old.bits[i] != bits[i]) return true;
+    }
+    return false;
+  }
 }
