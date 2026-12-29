@@ -3,7 +3,7 @@
 // #APP #SHELL #TODAY #HISTORY #FORM #PARTS #PIXELS. See GUIDE.md for how to change things.
 
 import 'dart:math';
-import 'dart:ui' show ImageFilter, PointMode;
+import 'dart:ui' show PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -12,9 +12,8 @@ import 'package:sqflite/sqflite.dart';
 // ---- #SETTINGS ----
 class Config {
   static const appName = 'Tally';
-  static const fontFamily = 'sans-serif';
+  static const fontFamily = 'monospace';
   static const haptics = true;
-  static const double blur = 12;     // frosted glass blur strength (0 = off)
   static const double radius = 14;   // panel corner radius
   static const int historyWeeks = 8; // weeks in the History charts
   static const int sampleDays = 75;  // days of history the sample data creates
@@ -54,15 +53,15 @@ class Look {
   );
 
   // Derived tokens — no need to edit manually.
-  Color get bgBottom => isDark ? Color.lerp(bg, Colors.white, 0.04)! : Color.lerp(bg, Colors.white, 0.45)!;
-  Color get soft => fade(ink, isDark ? 0.52 : 0.56);
-  Color get subtle => fade(ink, isDark ? 0.10 : 0.08);
+  Color get bgBottom => isDark ? Color.lerp(bg, Colors.white, 0.03)! : Color.lerp(bg, Colors.white, 0.35)!;
+  Color get surface => isDark ? const Color(0xFF131316) : const Color(0xFFF7F7F4);
+  Color get surfaceSoft => isDark ? const Color(0xFF1A1A1E) : const Color(0xFFEFEFEB);
+  Color get soft => fade(ink, isDark ? 0.54 : 0.58);
+  Color get subtle => fade(ink, isDark ? 0.08 : 0.06);
   Color get onAccent => isDark ? const Color(0xFF09090B) : const Color(0xFFF5F5F2);
 
-  Color get glassTop => isDark ? fade(Colors.white, 0.10) : fade(Colors.white, 0.72);
-  Color get glassBottom => isDark ? fade(Colors.white, 0.03) : fade(Colors.white, 0.40);
-  Color get edge => isDark ? fade(Colors.white, 0.14) : fade(ink, 0.12);
-  Color get edgeHighlight => isDark ? fade(Colors.white, 0.24) : fade(Colors.white, 0.90);
+  Color get edge => isDark ? fade(Colors.white, 0.12) : fade(ink, 0.12);
+  Color get edgeHighlight => isDark ? fade(Colors.white, 0.22) : fade(ink, 0.20);
 
   static Look of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;
@@ -104,15 +103,17 @@ class Words {
   static const timesPerWeekLabel = 'Times a week';
   static const save = 'Save habit';
   static const delete = 'Delete habit';
+  static const deleteYes = 'Delete';
   static const deleteTitle = 'Delete this habit?';
   static const deleteBody = 'The habit and all its history will be removed.';
+  static const jumpToday = 'Today';
+  static const completedLabel = 'Completed (30D)';
+  static const streakNowLabel = 'Active streak';
 
   static const summaryLabel = 'completion\nlast 30 days';
   static const weeklyTitle = 'Weekly rhythm';
   static const weekdayTitle = 'Strongest days';
   static const habitsTitle = 'Habits, last 30 days';
-  static String stats(int done, int streak) =>
-      '$done completed, best streak now $streak ${unit(streak, false)}';
   static String best(int n, bool weekly) => 'Best: $n ${unit(n, weekly)}';
   static String current(int n, bool weekly) => 'Now: $n ${unit(n, weekly)}';
 
@@ -547,14 +548,31 @@ class _ShellState extends State<Shell> {
     final on = _tab == i;
     final c = on ? l.ink : l.soft;
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: TapScale(
         onTap: () => setState(() => _tab = i),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          PixelIcon(icon, px: 3, color: c),
-          const SizedBox(height: 7),
-          PixelText(label, px: 1.4, color: c, align: CrossAxisAlignment.center),
-        ]),
+        child: PixelBox(
+          color: on ? l.surfaceSoft : Colors.transparent,
+          border: on ? l.edge : Colors.transparent,
+          radius: 10,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                PixelIcon(icon, px: 2.8, color: c),
+                if (on) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(color: l.signal, shape: BoxShape.circle),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 6),
+              PixelText(label, px: 1.4, color: c, align: CrossAxisAlignment.center),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -596,15 +614,16 @@ class _ShellState extends State<Shell> {
                   onEdit: _openForm,
                   onAdd: () => _openForm(),
                 ),
-                HistoryTab(habits: _habits, checkins: _checkins),
+                HistoryTab(habits: _habits, checkins: _checkins, onEdit: _openForm),
               ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: Glass(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                padding: const EdgeInsets.all(6),
                 child: Row(children: [
                   _navItem(l, 0, Px.today, Words.today),
+                  const SizedBox(width: 6),
                   _navItem(l, 1, Px.bars, Words.history),
                 ]),
               ),
@@ -677,6 +696,8 @@ class _TodayTabState extends State<TodayTab> {
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
+    final now = today();
+    final isToday = _selected == now;
     final shown = _shown;
     final doneCount = shown.where((h) => _valueOf(h) >= h.target).length;
     final count = shown.length + 1;
@@ -700,10 +721,33 @@ class _TodayTabState extends State<TodayTab> {
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
         child: Row(children: [
           Expanded(
-            child: PixelText(Words.dateTitle(_selected), px: 1.8, color: l.soft),
+            child: PixelText(Words.dateTitle(_selected), px: 1.75, color: l.soft),
           ),
+          if (!isToday) ...[
+            const SizedBox(width: 10),
+            TapScale(
+              onTap: () => _select(now),
+              child: PixelBox(
+                color: l.surfaceSoft,
+                border: l.edge,
+                radius: 8,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(color: l.signal, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    PixelText(Words.jumpToday, px: 1.35, color: l.ink),
+                  ]),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 12),
-          PixelText('$doneCount/${shown.length}', px: 3.2, color: doneCount == shown.length && shown.isNotEmpty ? l.signal : l.ink),
+          PixelText('$doneCount/${shown.length}', px: 3.0, color: doneCount == shown.length && shown.isNotEmpty ? l.signal : l.ink),
         ]),
       ),
       Expanded(
@@ -715,11 +759,11 @@ class _TodayTabState extends State<TodayTab> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: RepaintBoundary(
               child: i == shown.length
-                  ? AddCard(onTap: widget.onAdd)
+                  ? AddCard(onTap: widget.onAdd, empty: shown.isEmpty)
                   : HabitCard(
                       habit: shown[i],
                       value: _valueOf(shown[i]),
-                      streak: calcStreak(shown[i], widget.checkins[shown[i].id] ?? {}, today()),
+                      streak: calcStreak(shown[i], widget.checkins[shown[i].id] ?? {}, now),
                       onValue: (v) => widget.onValue(shown[i], _selected, v),
                       onEdit: () => widget.onEdit(shown[i]),
                     ),
@@ -728,19 +772,29 @@ class _TodayTabState extends State<TodayTab> {
         ),
       ),
       Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        padding: const EdgeInsets.only(top: 6, bottom: 4),
         child: ValueListenableBuilder<int>(
           valueListenable: _page,
           builder: (_, page, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (int i = 0; i < count; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == page ? 16 : 5,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: i == page ? l.ink : fade(l.ink, 0.22),
-                  borderRadius: BorderRadius.circular(2),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _pager.animateToPage(
+                  i,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: i == page ? 16 : 5,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i == page ? l.ink : fade(l.ink, 0.22),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                 ),
               ),
           ]),
@@ -907,7 +961,7 @@ class HabitCard extends StatelessWidget {
 
     return Glass(
       edge: done ? fade(l.ink, 0.36) : null,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       child: LayoutBuilder(
         builder: (_, c) => FittedBox(
           fit: BoxFit.scaleDown,
@@ -935,26 +989,41 @@ class HabitCard extends StatelessWidget {
               const SizedBox(height: 16),
               GestureDetector(
                 onTap: onEdit,
+                behavior: HitTestBehavior.opaque,
                 child: SizedBox(
-                  height: 36,
+                  height: 54,
+                  width: double.infinity,
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: PixelText(habit.name, px: 4.2, color: l.ink),
+                    child: PixelText(habit.name, px: 3.2, color: l.ink, wrap: true, maxLines: 2, lineGap: 7),
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               SizedBox(height: 112, child: Center(child: control)),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               PixelBar(value: frac, color: l.accent, blocks: 18, height: 10),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(children: [
-                PixelText(Words.best(streak.best, streak.weekly), px: 1.5, color: l.soft),
-                const Spacer(),
-                GestureDetector(
+                Expanded(
+                  child: PixelText(Words.best(streak.best, streak.weekly), px: 1.5, color: l.soft),
+                ),
+                const SizedBox(width: 12),
+                TapScale(
                   onTap: onEdit,
-                  behavior: HitTestBehavior.opaque,
-                  child: PixelText(Words.edit, px: 1.5, color: l.soft),
+                  child: PixelBox(
+                    color: l.surfaceSoft,
+                    border: l.edge,
+                    radius: 9,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        PixelIcon(Px.edit, px: 1.8, color: l.ink),
+                        const SizedBox(width: 8),
+                        PixelText(Words.edit, px: 1.6, color: l.ink),
+                      ]),
+                    ),
+                  ),
                 ),
               ]),
             ]),
@@ -967,19 +1036,33 @@ class HabitCard extends StatelessWidget {
 
 class AddCard extends StatelessWidget {
   final VoidCallback onTap;
-  const AddCard({super.key, required this.onTap});
+  final bool empty;
+  const AddCard({super.key, required this.onTap, this.empty = false});
 
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    return GestureDetector(
+    return TapScale(
       onTap: onTap,
       child: Glass(
+        padding: const EdgeInsets.all(24),
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            PixelIcon(Px.plus, px: 7, color: l.soft),
+            if (empty) ...[
+              PixelText(Words.emptyToday, px: 1.65, color: l.soft, align: CrossAxisAlignment.center, wrap: true, lineGap: 6),
+              const SizedBox(height: 22),
+            ],
+            PixelBox(
+              color: l.surfaceSoft,
+              border: l.edge,
+              radius: 14,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: PixelIcon(Px.plus, px: 4.5, color: l.ink),
+              ),
+            ),
             const SizedBox(height: 16),
-            PixelText(Words.newHabit, px: 2.0, color: l.soft, align: CrossAxisAlignment.center),
+            PixelText(Words.newHabit, px: 2.0, color: l.ink, align: CrossAxisAlignment.center),
           ]),
         ),
       ),
@@ -1027,7 +1110,8 @@ class BigTick extends StatelessWidget {
 class HistoryTab extends StatelessWidget {
   final List<Habit> habits;
   final Map<int, Map<String, int>> checkins;
-  const HistoryTab({super.key, required this.habits, required this.checkins});
+  final void Function(Habit) onEdit;
+  const HistoryTab({super.key, required this.habits, required this.checkins, required this.onEdit});
 
   double? _avg(Iterable<DateTime> days) {
     double sum = 0;
@@ -1051,7 +1135,7 @@ class HistoryTab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Glass(
           padding: const EdgeInsets.all(26),
-          child: Text(Words.emptyHistory, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: l.soft)),
+          child: PixelText(Words.emptyHistory, px: 1.75, color: l.soft, wrap: true, lineGap: 7),
         ),
       );
     }
@@ -1093,14 +1177,37 @@ class HistoryTab extends StatelessWidget {
             padding: const EdgeInsets.all(22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                PixelText('${(overall * 100).round()}%', px: 7.5, color: l.ink),
+                PixelText('${(overall * 100).round()}%', px: 7.0, color: l.ink),
                 const SizedBox(width: 20),
                 Expanded(
-                  child: PixelText(Words.summaryLabel, px: 1.5, color: l.soft, lineGap: 5),
+                  child: PixelText(Words.summaryLabel, px: 1.55, color: l.soft, lineGap: 6),
                 ),
               ]),
+              const SizedBox(height: 18),
+              Container(height: 1, color: l.edge),
               const SizedBox(height: 16),
-              PixelText(Words.stats(completed, bestNow), px: 1.5, color: l.soft),
+              Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    PixelText(Words.completedLabel, px: 1.25, color: l.soft),
+                    const SizedBox(height: 8),
+                    PixelText('$completed', px: 2.8, color: l.ink),
+                  ]),
+                ),
+                Container(width: 1, height: 34, color: l.edge),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    PixelText(Words.streakNowLabel, px: 1.25, color: l.soft),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      PixelIcon(Px.flame, px: 2.5, color: bestNow > 0 ? l.signal : fade(l.ink, 0.25)),
+                      const SizedBox(width: 8),
+                      PixelText('$bestNow ${Words.unit(bestNow, false)}', px: 2.2, color: l.ink),
+                    ]),
+                  ]),
+                ),
+              ]),
             ]),
           ),
         ),
@@ -1122,7 +1229,7 @@ class HistoryTab extends StatelessWidget {
             highlight: strongest,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: PixelText(Words.habitsTitle, px: 1.6, color: l.soft),
@@ -1139,33 +1246,37 @@ class HistoryTab extends StatelessWidget {
     final data = checkins[h.id] ?? {};
     final rate = habitRate(h, data, 30);
     final streak = calcStreak(h, data, today());
-    return Glass(
-      useBlur: false,
-      padding: const EdgeInsets.all(18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: streak.current > 0 ? l.signal : fade(l.ink, 0.3),
-              shape: BoxShape.circle,
+    return TapScale(
+      onTap: () => onEdit(h),
+      child: Glass(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: streak.current > 0 ? l.signal : fade(l.ink, 0.3),
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: PixelText(h.name, px: 2.3, color: l.ink)),
-          const SizedBox(width: 10),
-          PixelText('${(rate * 100).round()}%', px: 2.8, color: l.ink),
+            const SizedBox(width: 10),
+            Expanded(child: PixelText(h.name, px: 2.2, color: l.ink)),
+            const SizedBox(width: 10),
+            PixelText('${(rate * 100).round()}%', px: 2.6, color: l.ink),
+            const SizedBox(width: 10),
+            PixelIcon(Px.right, px: 1.8, color: l.soft),
+          ]),
+          const SizedBox(height: 12),
+          PixelBar(value: rate, color: l.accent, blocks: 24, height: 8),
+          const SizedBox(height: 10),
+          Row(children: [
+            PixelText(Words.current(streak.current, streak.weekly), px: 1.4, color: l.soft),
+            const Spacer(),
+            PixelText(Words.best(streak.best, streak.weekly), px: 1.4, color: l.soft),
+          ]),
         ]),
-        const SizedBox(height: 12),
-        PixelBar(value: rate, color: l.accent, blocks: 24, height: 8),
-        const SizedBox(height: 10),
-        Row(children: [
-          PixelText(Words.current(streak.current, streak.weekly), px: 1.4, color: l.soft),
-          const Spacer(),
-          PixelText(Words.best(streak.best, streak.weekly), px: 1.4, color: l.soft),
-        ]),
-      ]),
+      ),
     );
   }
 }
@@ -1182,7 +1293,6 @@ class TrendPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = Look.of(context);
     return Glass(
-      useBlur: false,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -1318,10 +1428,14 @@ class ChartPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = Look.of(context);
     return Glass(
-      useBlur: false,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PixelText(title, px: 1.6, color: l.soft),
+        Row(children: [
+          PixelText(title, px: 1.6, color: l.soft),
+          const Spacer(),
+          if (highlight != null && values[highlight!] != null)
+            PixelText('PEAK ${(values[highlight!]! * 100).round()}%', px: 1.5, color: l.signal),
+        ]),
         const SizedBox(height: 14),
         SizedBox(
           height: 126,
@@ -1426,6 +1540,7 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
   }
 
   Future<void> _save() async {
+    FocusScope.of(context).unfocus();
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _nameMissing = true);
@@ -1450,7 +1565,8 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, Words.deleteTitle, Words.deleteBody, Words.delete)) return;
+    FocusScope.of(context).unfocus();
+    if (!await confirm(context, Words.deleteTitle, Words.deleteBody, Words.deleteYes)) return;
     await AppDatabase.instance.deleteHabit(widget.habit!.id!);
     if (mounted) Navigator.pop(context);
   }
@@ -1471,13 +1587,20 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
 
   Widget _dayButton(Look l, int i) {
     final on = ((_weekdays >> i) & 1) == 1;
-    return GestureDetector(
-      onTap: () => setState(() => _weekdays ^= (1 << i)),
+    return TapScale(
+      onTap: () {
+        final next = _weekdays ^ (1 << i);
+        if (next == 0) {
+          if (Config.haptics) HapticFeedback.selectionClick();
+          return;
+        }
+        setState(() => _weekdays = next);
+      },
       child: SizedBox(
         width: 40,
         height: 40,
         child: PixelBox(
-          color: on ? l.accent : fade(l.ink, 0.05),
+          color: on ? l.accent : l.surfaceSoft,
           border: on ? l.accent : l.edge,
           radius: 8,
           child: Center(
@@ -1494,96 +1617,141 @@ class _HabitFormScreenState extends State<HabitFormScreen> {
     final l = Look.of(context);
     final editing = widget.habit != null;
 
-    return AppBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-            children: [
-              Row(children: [
-                GlassButton(icon: Px.left, size: 40, onTap: () => Navigator.pop(context)),
-                const SizedBox(width: 16),
-                PixelText(editing ? Words.editHabitTitle : Words.newHabitTitle, px: 2.6, color: l.ink),
-              ]),
-              const SizedBox(height: 28),
-
-              _label(l, Words.fieldName),
-              Glass(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: TextField(
-                  controller: _name,
-                  cursorColor: l.signal,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w300),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: Words.hintName,
-                    hintStyle: TextStyle(color: l.soft),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                ),
-              ),
-              if (_nameMissing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(Words.nameMissing, style: TextStyle(fontSize: 13, color: l.signal)),
-                ),
-              const SizedBox(height: 28),
-
-              _label(l, Words.fieldType),
-              Wrap(spacing: 10, children: [
-                ChoicePill(label: Words.typeTick, selected: !_isCount, onTap: () => setState(() => _isCount = false)),
-                ChoicePill(label: Words.typeTally, selected: _isCount, onTap: () => setState(() => _isCount = true)),
-              ]),
-              if (_isCount) ...[
-                const SizedBox(height: 16),
-                _stepper(l, Words.goalPerDay, _target, 1, 99, (v) => setState(() => _target = v)),
-              ],
-              const SizedBox(height: 28),
-
-              _label(l, Words.fieldRepeat),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                ChoicePill(label: Words.repeatDaily, selected: _freq == Freq.daily, onTap: () => setState(() => _freq = Freq.daily)),
-                ChoicePill(label: Words.repeatDays, selected: _freq == Freq.weekdays, onTap: () => setState(() => _freq = Freq.weekdays)),
-                ChoicePill(label: Words.repeatPerWeek, selected: _freq == Freq.perWeek, onTap: () => setState(() => _freq = Freq.perWeek)),
-              ]),
-              if (_freq == Freq.weekdays) ...[
-                const SizedBox(height: 16),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  for (int i = 0; i < 7; i++) _dayButton(l, i),
+    return GestureDetector(
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: AppBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+              children: [
+                Row(children: [
+                  GlassButton(icon: Px.left, size: 40, onTap: () => Navigator.pop(context)),
+                  const SizedBox(width: 16),
+                  PixelText(editing ? Words.editHabitTitle : Words.newHabitTitle, px: 2.5, color: l.ink),
                 ]),
-              ],
-              if (_freq == Freq.perWeek) ...[
-                const SizedBox(height: 16),
-                _stepper(l, Words.timesPerWeekLabel, _perWeek, 1, 7, (v) => setState(() => _perWeek = v)),
-              ],
-              const SizedBox(height: 40),
+                const SizedBox(height: 28),
 
-              GestureDetector(
-                onTap: _save,
-                child: SizedBox(
-                  height: 54,
-                  child: PixelBox(
-                    color: l.accent,
-                    radius: 12,
-                    child: Center(
-                      child: PixelText(Words.save, px: 2.0, color: l.onAccent, align: CrossAxisAlignment.center),
+                _label(l, Words.fieldName),
+                Glass(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  edge: _nameMissing ? l.signal : null,
+                  child: Row(children: [
+                    Expanded(
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          if (_name.text.isEmpty)
+                            IgnorePointer(
+                              child: PixelText(Words.hintName, px: 1.9, color: l.soft),
+                            ),
+                          TextField(
+                            controller: _name,
+                            cursorColor: l.signal,
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.done,
+                            onChanged: (v) => setState(() {
+                              if (_nameMissing && v.trim().isNotEmpty) _nameMissing = false;
+                            }),
+                            onSubmitted: (_) => _save(),
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: l.ink),
+                            decoration: const InputDecoration(
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(vertical: 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_name.text.isNotEmpty)
+                      TapScale(
+                        onTap: () => setState(() => _name.clear()),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: PixelIcon(Px.close, px: 2.0, color: l.soft),
+                        ),
+                      ),
+                  ]),
+                ),
+                if (_nameMissing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: PixelText(Words.nameMissing, px: 1.45, color: l.signal, wrap: true),
+                  ),
+                const SizedBox(height: 28),
+
+                _label(l, Words.fieldType),
+                Wrap(spacing: 10, children: [
+                  ChoicePill(label: Words.typeTick, selected: !_isCount, onTap: () => setState(() => _isCount = false)),
+                  ChoicePill(label: Words.typeTally, selected: _isCount, onTap: () => setState(() => _isCount = true)),
+                ]),
+                if (_isCount) ...[
+                  const SizedBox(height: 16),
+                  _stepper(l, Words.goalPerDay, _target, 1, 99, (v) => setState(() => _target = v)),
+                ],
+                const SizedBox(height: 28),
+
+                _label(l, Words.fieldRepeat),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  ChoicePill(label: Words.repeatDaily, selected: _freq == Freq.daily, onTap: () => setState(() => _freq = Freq.daily)),
+                  ChoicePill(label: Words.repeatDays, selected: _freq == Freq.weekdays, onTap: () => setState(() => _freq = Freq.weekdays)),
+                  ChoicePill(label: Words.repeatPerWeek, selected: _freq == Freq.perWeek, onTap: () => setState(() => _freq = Freq.perWeek)),
+                ]),
+                if (_freq == Freq.weekdays) ...[
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    for (int i = 0; i < 7; i++) _dayButton(l, i),
+                  ]),
+                ],
+                if (_freq == Freq.perWeek) ...[
+                  const SizedBox(height: 16),
+                  _stepper(l, Words.timesPerWeekLabel, _perWeek, 1, 7, (v) => setState(() => _perWeek = v)),
+                ],
+                const SizedBox(height: 38),
+
+                TapScale(
+                  onTap: _save,
+                  child: SizedBox(
+                    height: 54,
+                    child: PixelBox(
+                      color: l.accent,
+                      radius: 12,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          PixelIcon(Px.check, px: 2.2, color: l.onAccent),
+                          const SizedBox(width: 10),
+                          PixelText(Words.save, px: 1.9, color: l.onAccent, align: CrossAxisAlignment.center),
+                        ]),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (editing)
-                GestureDetector(
-                  onTap: _delete,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: PixelText(Words.delete, px: 1.7, color: l.signal, align: CrossAxisAlignment.center),
+                if (editing) ...[
+                  const SizedBox(height: 14),
+                  TapScale(
+                    onTap: _delete,
+                    child: SizedBox(
+                      height: 54,
+                      child: PixelBox(
+                        color: fade(l.signal, 0.12),
+                        border: fade(l.signal, 0.45),
+                        radius: 12,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            PixelIcon(Px.trash, px: 2.2, color: l.signal),
+                            const SizedBox(width: 10),
+                            PixelText(Words.delete, px: 1.85, color: l.signal, align: CrossAxisAlignment.center),
+                          ]),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1672,85 +1840,65 @@ class _BackdropPainter extends CustomPainter {
   bool shouldRepaint(_BackdropPainter old) => old.l != l;
 }
 
-// Frosted glass panel with specular hairline border.
+// Matte architectural card surface with crisp 1px hairline border (zero blur overhead).
 class Glass extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  final Color? edge;
+  final Color? color, edge;
   final double radius;
-  final bool useBlur;
 
   const Glass({
     super.key,
     required this.child,
     this.padding = EdgeInsets.zero,
+    this.color,
     this.edge,
     this.radius = Config.radius,
-    this.useBlur = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    final borderRadius = BorderRadius.circular(radius);
-
-    Widget surface = Container(
-      padding: padding,
+    return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [l.glassTop, l.glassBottom],
-        ),
+        color: color ?? l.surface,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: edge ?? l.edge, width: 1.0),
       ),
-      child: child,
-    );
-
-    if (useBlur && Config.blur > 0) {
-      surface = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: Config.blur, sigmaY: Config.blur),
-        child: surface,
-      );
-    }
-
-    return CustomPaint(
-      foregroundPainter: _GlassEdgePainter(
-        radius: radius,
-        topColor: edge ?? l.edgeHighlight,
-        bottomColor: edge ?? l.edge,
-      ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: surface,
-      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
 
-class _GlassEdgePainter extends CustomPainter {
-  final double radius;
-  final Color topColor, bottomColor;
-  _GlassEdgePainter({required this.radius, required this.topColor, required this.bottomColor});
+// Lightweight tactile press feedback for buttons and interactive cards.
+class TapScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  const TapScale({super.key, required this.child, required this.onTap});
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [topColor, bottomColor],
-      ).createShader(rect);
-    canvas.drawRRect(rrect, paint);
+  State<TapScale> createState() => _TapScaleState();
+}
+
+class _TapScaleState extends State<TapScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_GlassEdgePainter old) =>
-      old.radius != radius || old.topColor != topColor || old.bottomColor != bottomColor;
 }
 
 // Clean industrial box for controls, buttons, and calendar cells.
@@ -1791,14 +1939,13 @@ class GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    final button = GestureDetector(
+    final button = TapScale(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
       child: SizedBox(
         width: size,
         height: size,
         child: PixelBox(
-          color: fade(l.ink, l.isDark ? 0.06 : 0.05),
+          color: l.surfaceSoft,
           border: l.edge,
           radius: 10,
           child: Center(child: PixelIcon(icon, px: size >= 48 ? 3.2 : 2.3, color: l.ink)),
@@ -1818,14 +1965,14 @@ class ChoicePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = Look.of(context);
-    return GestureDetector(
+    return TapScale(
       onTap: onTap,
       child: PixelBox(
-        color: selected ? l.accent : fade(l.ink, 0.05),
+        color: selected ? l.accent : l.surfaceSoft,
         border: selected ? l.accent : l.edge,
         radius: 10,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: PixelText(label, px: 1.7, color: selected ? l.onAccent : l.soft, align: CrossAxisAlignment.center),
         ),
       ),
@@ -1841,39 +1988,47 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
       return Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
         child: Glass(
           padding: const EdgeInsets.all(24),
+          edge: l.edgeHighlight,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            PixelText(title, px: 2.3, color: l.ink),
-            const SizedBox(height: 12),
-            Text(body, style: TextStyle(fontSize: 14, color: l.soft)),
+            PixelText(title, px: 2.2, color: l.ink, wrap: true),
+            const SizedBox(height: 14),
+            PixelText(body, px: 1.55, color: l.soft, wrap: true, lineGap: 5),
             const SizedBox(height: 24),
             Row(children: [
               Expanded(
-                child: GestureDetector(
+                child: TapScale(
                   onTap: () => Navigator.pop(ctx, false),
                   child: SizedBox(
-                    height: 46,
+                    height: 48,
                     child: PixelBox(
-                      color: fade(l.ink, 0.06),
+                      color: l.surfaceSoft,
                       border: l.edge,
                       radius: 10,
-                      child: Center(child: PixelText(Words.cancel, px: 1.7, color: l.ink, align: CrossAxisAlignment.center)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Center(child: PixelText(Words.cancel, px: 1.7, color: l.ink, align: CrossAxisAlignment.center)),
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: GestureDetector(
+                child: TapScale(
                   onTap: () => Navigator.pop(ctx, true),
                   child: SizedBox(
-                    height: 46,
+                    height: 48,
                     child: PixelBox(
                       color: l.signal,
                       radius: 10,
-                      child: Center(
-                        child: PixelText(yes, px: 1.7, color: Colors.white, align: CrossAxisAlignment.center),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Center(
+                          child: PixelText(yes, px: 1.7, color: Colors.white, align: CrossAxisAlignment.center),
+                        ),
                       ),
                     ),
                   ),
@@ -1955,6 +2110,8 @@ class Px {
   static const trash = ['..###..', '#######', '.#.#.#.', '.#.#.#.', '.#.#.#.', '.#.#.#.', '.#####.'];
   static const bars = ['......#', '....#.#', '....#.#', '..#.#.#', '..#.#.#', '#.#.#.#', '#######'];
   static const today = ['.#...#.', '#######', '#.....#', '#.###.#', '#.###.#', '#.....#', '#######'];
+  static const edit = ['.....##', '....###', '...###.', '..###..', '.###...', '###....', '##.....'];
+  static const close = ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '.#...#.', '#.....#'];
 }
 
 const _glyphs = <String, List<String>>{
@@ -2019,6 +2176,44 @@ bool _canPixel(String t) {
   return true;
 }
 
+int _lineCols(String s) {
+  if (s.isEmpty) return 0;
+  var cols = 0;
+  var first = true;
+  for (final ch in s.toUpperCase().split('')) {
+    final g = _glyphs[ch] ?? _glyphs[' ']!;
+    cols += (first ? 0 : 1) + g[0].length;
+    first = false;
+  }
+  return cols;
+}
+
+List<String> _wrapText(String text, double px, double maxWidth, int? maxLines) {
+  final result = <String>[];
+  for (final para in text.split('\n')) {
+    final words = para.split(' ');
+    var current = '';
+    for (final w in words) {
+      if (w.isEmpty) continue;
+      final candidate = current.isEmpty ? w : '$current $w';
+      if (current.isNotEmpty && _lineCols(candidate) * px > maxWidth) {
+        result.add(current);
+        current = w;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current.isNotEmpty || para.isEmpty) result.add(current);
+  }
+  if (maxLines != null && result.length > maxLines) {
+    final clipped = result.sublist(0, maxLines);
+    final last = clipped.last;
+    clipped[maxLines - 1] = last.length > 2 ? '${last.substring(0, last.length - 2)}..' : '$last..';
+    return clipped;
+  }
+  return result;
+}
+
 List<String> _textBits(String t) {
   final rows = List<String>.filled(7, '');
   var first = true;
@@ -2045,13 +2240,14 @@ class PixelIcon extends StatelessWidget {
       );
 }
 
-// Dot-matrix pixel text (supports A-Z, 0-9, punctuation, and multiline \n).
+// Dot-matrix pixel text (supports A-Z, 0-9, punctuation, multiline \n, and word wrapping).
 class PixelText extends StatelessWidget {
   final String text;
   final double px;
   final Color color;
   final CrossAxisAlignment align;
-  final bool fit;
+  final bool fit, wrap;
+  final int? maxLines;
   final double lineGap;
 
   const PixelText(
@@ -2061,22 +2257,17 @@ class PixelText extends StatelessWidget {
     required this.color,
     this.align = CrossAxisAlignment.start,
     this.fit = true,
+    this.wrap = false,
+    this.maxLines,
     this.lineGap = 4,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    if (text.isEmpty) return SizedBox(height: 7 * px);
-    if (!_canPixel(text)) {
-      return Text(
-        text,
-        style: TextStyle(fontSize: 7 * px, height: 1.15, fontWeight: FontWeight.w500, color: color),
-      );
-    }
-    final lines = text.split('\n');
+  Widget _buildLines(List<String> lines) {
     Widget content;
     if (lines.length == 1) {
-      content = PixelIcon(_textBits(lines.first), px: px, color: color, inset: 0.12);
+      content = lines.first.isEmpty
+          ? SizedBox(height: 7 * px)
+          : PixelIcon(_textBits(lines.first), px: px, color: color, inset: 0.12);
     } else {
       content = Column(
         mainAxisSize: MainAxisSize.min,
@@ -2084,7 +2275,9 @@ class PixelText extends StatelessWidget {
         children: [
           for (int i = 0; i < lines.length; i++) ...[
             if (i > 0) SizedBox(height: lineGap),
-            PixelIcon(_textBits(lines[i]), px: px, color: color, inset: 0.12),
+            lines[i].isEmpty
+                ? SizedBox(height: 7 * px)
+                : PixelIcon(_textBits(lines[i]), px: px, color: color, inset: 0.12),
           ],
         ],
       );
@@ -2094,6 +2287,28 @@ class PixelText extends StatelessWidget {
         ? Alignment.center
         : (align == CrossAxisAlignment.end ? Alignment.centerRight : Alignment.centerLeft);
     return FittedBox(fit: BoxFit.scaleDown, alignment: boxAlign, child: content);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (text.isEmpty) return SizedBox(height: 7 * px);
+    if (!_canPixel(text)) {
+      return Text(
+        text,
+        maxLines: maxLines,
+        overflow: maxLines != null ? TextOverflow.ellipsis : null,
+        style: TextStyle(fontSize: 7 * px, height: 1.2, fontWeight: FontWeight.w500, color: color),
+      );
+    }
+    if (wrap) {
+      return LayoutBuilder(
+        builder: (_, c) {
+          final maxW = c.maxWidth.isFinite ? c.maxWidth : 1000.0;
+          return _buildLines(_wrapText(text, px, maxW, maxLines));
+        },
+      );
+    }
+    return _buildLines(text.split('\n'));
   }
 }
 
